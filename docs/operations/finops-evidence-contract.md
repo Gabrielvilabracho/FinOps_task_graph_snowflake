@@ -54,6 +54,29 @@ not something local tests establish. Daily raw, adjustment and billed values rem
 conditional data tests replace unconditional non-null expectations for provisional financial rows.
 The marts do not call operational procedures or apply anomaly/ownership policies.
 
+## Query activity and service distribution
+
+The email reports observed query counts, known-credit coverage, warehouse query
+credits, the unallocated warehouse residual, and account raw credits by metered
+service. Service totals explain account consumption; do not add query credits or
+the warehouse residual again. Pool and serverless totals are not user allocations.
+Missing attribution is not a free query; an observed zero is a known value.
+
+`FINOPS_DEV.FINOPS.FINOPS_QUERY_DISTRIBUTION` is a restricted secure view.
+Before deployment, verify that future grants on views in the target database and
+schema do not grant unintended readers access. No reader grants are supplied.
+User names and free-form tags stay out of report metrics and email. A tag is a
+project identifier only if your tagging convention says so. Example for an
+authorized analyst (one UTC query-start day):
+
+```sql
+SELECT user_name, query_tag, warehouse_name, query_count, known_query_count,
+       attributed_compute_credits
+FROM FINOPS_DEV.FINOPS.FINOPS_QUERY_DISTRIBUTION
+WHERE analysis_date = DATEADD(day, -1, CURRENT_DATE())
+ORDER BY attributed_compute_credits DESC NULLS LAST;
+```
+
 ## Coverage is not an AI grand total
 
 The report carries Functions observations, User-AI service aggregates and an explicit coverage

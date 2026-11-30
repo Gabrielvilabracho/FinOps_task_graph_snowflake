@@ -18,6 +18,7 @@ DECLARE
   V_MODULE_SUMMARY OBJECT;
   V_MODULE_LINES STRING;
   V_REPORT_TEXT STRING;
+  V_SERVICE_LINES STRING;
   V_EVIDENCE_CONTRACT OBJECT;
 BEGIN
   V_EVIDENCE_CONTRACT := OBJECT_CONSTRUCT(
@@ -88,10 +89,27 @@ BEGIN
     ELSE 'NORMAL'
   END;
 
+  SELECT LISTAGG(s.value:service_type::STRING || ': ' ||
+    CASE WHEN s.value:known_rows::NUMBER = s.value:source_rows::NUMBER
+      THEN s.value:raw_credits::STRING ELSE 'unavailable' END, '; ')
+    WITHIN GROUP (ORDER BY s.value:service_type::STRING)
+  INTO :V_SERVICE_LINES
+  FROM FINOPS_MODULE_RUN m, LATERAL FLATTEN(INPUT => m.METRICS:evidence:services) s
+  WHERE m.RUN_ID = :P_RUN_ID AND m.MODULE_NAME = 'COST';
+
   V_REPORT_TEXT :=
     'Analysis date: ' || V_ANALYSIS_DATE::STRING || CHAR(10)
     || COALESCE(V_MODULE_LINES, 'No module results were recorded.') || CHAR(10)
     || 'Overall: ' || V_OVERALL_STATUS || CHAR(10)
+    || 'Observed queries: ' || COALESCE(V_MODULE_SUMMARY:QUERIES:metrics:query_count::STRING, 'unavailable')
+    || ' | with known credits: ' || COALESCE(V_MODULE_SUMMARY:QUERIES:metrics:queries_with_known_credits::STRING, 'unavailable')
+    || ' | without known credits: ' || COALESCE(V_MODULE_SUMMARY:QUERIES:metrics:queries_without_known_credits::STRING, 'unavailable')
+    || ' | observed warehouse query credits: ' || COALESCE(V_MODULE_SUMMARY:QUERIES:metrics:attributed_compute_credits::STRING, 'unavailable')
+    || ' | of which without matching history: ' || COALESCE(V_MODULE_SUMMARY:QUERIES:metrics:history_unmatched_credits::STRING, 'none observed') || CHAR(10)
+    || 'Warehouse compute residual (not allocated): ' || COALESCE(V_MODULE_SUMMARY:WAREHOUSE:metrics:compute_residual_credits::STRING, 'unavailable') || CHAR(10)
+    || 'Account raw credits: ' || COALESCE(V_MODULE_SUMMARY:COST:metrics:current_credits::STRING, 'unavailable') || CHAR(10)
+    || 'Observed raw credits by service (includes pool and serverless usage when present): '
+    || COALESCE(NULLIF(V_SERVICE_LINES, ''), 'unavailable') || CHAR(10)
     || 'Do not sum overlapping credit representations. Residual is not proven waste.' || CHAR(10)
     || 'Pending gates: invoice/currency, ownership/allocation, policy approval, mature history.' || CHAR(10)
     || 'No automatic remediation is authorized by this report.';
